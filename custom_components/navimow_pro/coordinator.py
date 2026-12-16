@@ -28,7 +28,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import NavimowAuthError, NavimowCloudClient, NavimowError, Tokens
+from .api import NavimowAuthError, NavimowCloudClient, NavimowError, Tokens, is_auth_error
 from .api.client import (
     CMD_STATUS_ANSWERED,
     CMD_STATUS_PENDING,
@@ -1550,10 +1550,21 @@ class NavimowCoordinator(DataUpdateCoordinator[dict]):
             async with self._setting_write_lock:
                 snapshot = await self.hass.async_add_executor_job(self._fetch_blocking)
         except NavimowAuthError as err:
-            # Trigger the HA reauth flow (user must re-enter the password).
             # Back the poll off so a dead session isn't retried every 3 s.
             self.update_interval = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
-            raise ConfigEntryAuthFailed(str(err)) from err
+            if is_auth_error(err.code):
+                # The code really means the session/token is no longer valid
+                # (token expired/empty, wrong user, kicked from another device).
+                # Only then trigger the HA reauth flow (user re-enters the
+                # password) -- it is the one recovery, since the password isn't
+                # stored.
+                raise ConfigEntryAuthFailed(str(err)) from err
+            # A transient failure that only surfaced as an auth error: a cloud
+            # communication blip giving "no uid" (e.g. 4101), or a passport
+            # refresh that failed for a non-session reason (e.g. 90060). Keep
+            # retrying with the normal backoff instead of stranding the user in a
+            # manual reauth for a problem that clears on its own (#36).
+            raise UpdateFailed(f"auth error, retrying: {err}") from err
         except NavimowError as err:
             # Don't keep hammering the cloud every 3 s through an outage.
             self.update_interval = timedelta(seconds=DEFAULT_SCAN_INTERVAL)

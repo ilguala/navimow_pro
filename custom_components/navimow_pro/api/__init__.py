@@ -5,6 +5,7 @@ from .client import (
     NavimowAuthError,
     NavimowCloudClient,
     NavimowError,
+    is_auth_error,
 )
 from .passport import (
     RESULT_ACCOUNT_NOT_EXISTS,
@@ -17,6 +18,7 @@ __all__ = [
     "NavimowAuthError",
     "NavimowCloudClient",
     "NavimowError",
+    "is_auth_error",
     "PassportAuthError",
     "PassportError",
     "RESULT_ACCOUNT_NOT_EXISTS",
