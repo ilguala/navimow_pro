@@ -30,17 +30,22 @@ class NavimowEntity(CoordinatorEntity[NavimowCoordinator]):
     @property
     def device_info(self) -> DeviceInfo:
         data = self.data
-        info = DeviceInfo(
+        # sw_version only once known: passing None would blank a version the
+        # device page already shows, so the key is omitted until then. Build it
+        # into the DeviceInfo at construction rather than assigning the item
+        # afterwards -- item assignment on a DeviceInfo is deprecated and is
+        # removed in HA 2027.12 (reported on #36).
+        extra: dict = {}
+        if self.coordinator.sw_version:
+            extra["sw_version"] = self.coordinator.sw_version
+        return DeviceInfo(
             identifiers={(DOMAIN, self._sn)},
             manufacturer=MANUFACTURER,
             name=data.get("name") or "Navimow",
             model=data.get("model") or None,
             serial_number=self._sn,
+            **extra,
         )
-        # Only once known: None would blank a version the device page shows.
-        if self.coordinator.sw_version:
-            info["sw_version"] = self.coordinator.sw_version
-        return info
 
     @property
     def available(self) -> bool:
